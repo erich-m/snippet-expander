@@ -1,5 +1,6 @@
 # Snippet Expander
 
+Quick browser snippet tool for Google Chrome - written with the assistance of Claude
 Chrome extension (Manifest V3) that expands typed triggers such as `$date` into snippets. Snippets can use variables, include other snippets, and be chained together.
 
 ## Files
