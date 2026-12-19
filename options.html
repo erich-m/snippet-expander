@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snippet Expander</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; }
+  .hint { font-size: 13px; line-height: 1.5; opacity: 0.8; }
+  .hint code { padding: 1px 4px; border-radius: 3px; background: rgba(127,127,127,0.2); }
+  .row { display: grid; grid-template-columns: 160px 1fr auto; gap: 8px; margin: 10px 0; align-items: start; }
+  .row input, .row textarea { font: 13px ui-monospace, monospace; padding: 6px; width: 100%; box-sizing: border-box; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+  button { padding: 6px 12px; cursor: pointer; }
+  #status { font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Snippets</h1>
+<p class="hint">
+  Type <code>$name</code> in any text field to expand it. Names are letters, digits, underscore.<br>
+  Variables in a body: <code>${date}</code> <code>${date:MMMM D, YYYY}</code> <code>${time}</code> <code>${time:hh:mm A}</code>
+  <code>${datetime}</code> <code>${clipboard}</code><br>
+  Include another snippet: <code>${sig}</code> (uses the snippet named sig). Place the cursor after expansion: <code>${0}</code><br>
+  Chain several by typing them back to back: <code>$date$sig</code>.<br>
+  Date tokens: YYYY YY MMMM MMM MM M dddd ddd DD D HH H hh h mm ss A
+</p>
+<div id="list"></div>
+<div class="bar">
+  <button id="add">Add</button>
+  <button id="save">Save</button>
+  <button id="export">Export</button>
+  <button id="import">Import</button>
+  <span id="status"></span>
+</div>
+<input type="file" id="file" accept=".json" hidden>
+<script src="options.js"></script>
+</body>
+</html>

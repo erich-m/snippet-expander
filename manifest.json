@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Snippet Expander",
+  "version": "0.1.0",
+  "description": "Expand typed triggers like $date into snippets with variables.",
+  "permissions": ["storage"],
+  "action": {},
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}
