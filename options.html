@@ -13,6 +13,8 @@
   .bar { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
   button { padding: 6px 12px; cursor: pointer; }
   #status { font-size: 13px; }
+  h2 { margin-top: 32px; }
+  #selectors { width: 100%; box-sizing: border-box; font: 13px ui-monospace, monospace; padding: 6px; }
 </style>
 </head>
 <body>
@@ -33,6 +35,15 @@
   <button id="import">Import</button>
   <span id="status"></span>
 </div>
+<h2>Settings</h2>
+<p class="hint">
+  <label><input type="checkbox" id="debug"> Debug logging (open the page's DevTools console and filter for "snippet-expander")</label>
+</p>
+<p class="hint">
+  Extra selectors to treat as text entry, one per line (CSS selectors, for example <code>div.ProseMirror</code>).
+  Textareas, text inputs, and contenteditable elements are detected without this. Press Save to apply.
+</p>
+<textarea id="selectors" rows="4" placeholder="div.ProseMirror"></textarea>
 <input type="file" id="file" accept=".json" hidden>
 <script src="options.js"></script>
 </body>

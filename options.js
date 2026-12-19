@@ -1,5 +1,7 @@
 const list = document.getElementById("list");
 const status = document.getElementById("status");
+const debugBox = document.getElementById("debug");
+const selectorsBox = document.getElementById("selectors");
 
 function row(trigger = "", body = "") {
   const div = document.createElement("div");
@@ -55,7 +57,13 @@ document.getElementById("add").onclick = () => row();
 document.getElementById("save").onclick = async () => {
   const { out, errors } = collect();
   if (errors.length) return say(errors.join("; "));
-  await chrome.storage.local.set({ snippets: out });
+  await chrome.storage.local.set({
+    snippets: out,
+    settings: {
+      debug: debugBox.checked,
+      selectors: selectorsBox.value.split("\n").map((s) => s.trim()).filter(Boolean)
+    }
+  });
   say("Saved");
 };
 
@@ -81,4 +89,9 @@ document.getElementById("file").onchange = async (e) => {
   e.target.value = "";
 };
 
-chrome.storage.local.get("snippets", (r) => show(r.snippets || {}));
+chrome.storage.local.get(["snippets", "settings"], (r) => {
+  show(r.snippets || {});
+  const st = r.settings || {};
+  debugBox.checked = !!st.debug;
+  selectorsBox.value = (st.selectors || []).join("\n");
+});

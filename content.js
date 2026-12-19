@@ -5,14 +5,22 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 let snippets = {};
+let settings = { debug: false, selectors: [] };
 let busy = false;
 
-chrome.storage.local.get("snippets", (r) => {
+chrome.storage.local.get(["snippets", "settings"], (r) => {
   snippets = r.snippets || {};
+  settings = Object.assign(settings, r.settings || {});
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.snippets) snippets = changes.snippets.newValue || {};
+  if (area !== "local") return;
+  if (changes.snippets) snippets = changes.snippets.newValue || {};
+  if (changes.settings) settings = Object.assign({ debug: false, selectors: [] }, changes.settings.newValue || {});
 });
+
+function dbg(...args) {
+  if (settings.debug) console.log("[snippet-expander]", ...args);
+}
 
 function pad(n) {
   return String(n).padStart(2, "0");
@@ -76,6 +84,61 @@ async function render(body, depth = 0) {
   return out + body.slice(last);
 }
 
+// Returns the shadow root attached to a node, including closed roots.
+function shadowRootOf(node) {
+  try {
+    if (chrome.dom && chrome.dom.openOrClosedShadowRoot) return chrome.dom.openOrClosedShadowRoot(node);
+  } catch (err) {
+    // fall through to the open-root lookup
+  }
+  return node.shadowRoot || null;
+}
+
+// Walks through open and closed shadow roots to find the element that really has focus.
+function deepActiveElement() {
+  let a = document.activeElement;
+  while (a) {
+    const root = shadowRootOf(a);
+    if (!root || !root.activeElement) break;
+    a = root.activeElement;
+  }
+  return a;
+}
+
+function matchesCustom(el) {
+  return settings.selectors.some((s) => {
+    try {
+      return !!el.closest(s);
+    } catch (err) {
+      return false;
+    }
+  });
+}
+
+function isEditable(el) {
+  if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+  if (el instanceof HTMLTextAreaElement) return true;
+  if (el instanceof HTMLInputElement) return ["text", "search", "url", "tel"].includes(el.type);
+  return !!el.isContentEditable || matchesCustom(el);
+}
+
+// The event target is retargeted to the shadow host when the root is closed,
+// so fall back to the focused element if the target is not editable.
+function resolveTarget(e) {
+  const first = e.composedPath()[0];
+  if (isEditable(first)) return first;
+  const deep = deepActiveElement();
+  if (isEditable(deep)) return deep;
+  dbg("no editable target", first, deep);
+  return null;
+}
+
+function getSel(el) {
+  const root = el.getRootNode();
+  if (root instanceof ShadowRoot && typeof root.getSelection === "function") return root.getSelection();
+  return window.getSelection();
+}
+
 function getContext(el) {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
     if (el.type === "password") return null;
@@ -90,11 +153,19 @@ function getContext(el) {
     if (s === null || s !== e) return null;
     return { kind: "field", before: el.value.slice(Math.max(0, s - 80), s), pos: s };
   }
-  const sel = window.getSelection();
+  const sel = getSel(el);
   if (!sel || !sel.isCollapsed || !sel.rangeCount) return null;
-  const n = sel.anchorNode;
+  let n = sel.anchorNode;
+  let off = sel.anchorOffset;
+  // Some editors park the caret on an element boundary instead of inside a text node.
+  if (n && n.nodeType === Node.ELEMENT_NODE && off > 0) {
+    const prev = n.childNodes[off - 1];
+    if (prev && prev.nodeType === Node.TEXT_NODE) {
+      n = prev;
+      off = prev.textContent.length;
+    }
+  }
   if (!n || n.nodeType !== Node.TEXT_NODE) return null;
-  const off = sel.anchorOffset;
   return { kind: "ce", before: n.textContent.slice(Math.max(0, off - 80), off), node: n, offset: off };
 }
 
@@ -105,7 +176,7 @@ function selectBack(el, ctx, n) {
     const r = document.createRange();
     r.setStart(ctx.node, ctx.offset - n);
     r.setEnd(ctx.node, ctx.offset);
-    const s = window.getSelection();
+    const s = getSel(el);
     s.removeAllRanges();
     s.addRange(r);
   }
@@ -129,26 +200,30 @@ function findTrigger(before, delimTyped) {
   return { name: m[1], len: m[0].length, delim: "" };
 }
 
-function isEditable(el) {
-  if (!el) return false;
-  if (el instanceof HTMLTextAreaElement) return true;
-  if (el instanceof HTMLInputElement) return ["text", "search", "url", "tel"].includes(el.type);
-  return !!el.isContentEditable;
-}
-
 document.addEventListener(
   "input",
   async (e) => {
-    if (busy || e.isComposing || e.inputType !== "insertText" || !e.data) return;
-    const el = e.composedPath()[0];
-    if (!isEditable(el)) return;
+    if (busy || e.isComposing) return;
+    if (e.inputType !== "insertText" || !e.data) {
+      if (e.inputType && !e.inputType.startsWith("delete")) dbg("ignored inputType", e.inputType);
+      return;
+    }
+    const el = resolveTarget(e);
+    if (!el) return;
 
     const ctx = getContext(el);
-    if (!ctx || !ctx.before.includes("$")) return;
+    if (!ctx) {
+      dbg("no caret context in", el);
+      return;
+    }
+    if (!ctx.before.includes("$")) return;
 
     const delimTyped = e.data.length === 1 && /\W/.test(e.data);
     const hit = findTrigger(ctx.before, delimTyped);
-    if (!hit) return;
+    if (!hit) {
+      if (/\$\w+/.test(ctx.before)) dbg("no matching snippet for", ctx.before);
+      return;
+    }
 
     let text = await render(snippets[hit.name]);
     const idx = text.indexOf(CURSOR);
@@ -157,13 +232,18 @@ document.addEventListener(
 
     // Abort if the caret or text moved while rendering (e.g. clipboard prompt).
     const ctx2 = getContext(el);
-    if (!ctx2 || ctx2.before !== ctx.before) return;
+    if (!ctx2 || ctx2.before !== ctx.before) {
+      dbg("caret moved during render, aborted");
+      return;
+    }
 
     busy = true;
     try {
       selectBack(el, ctx2, hit.len);
       const full = text + hit.delim;
-      if (!document.execCommand("insertText", false, full) && ctx2.kind === "field") {
+      const ok = document.execCommand("insertText", false, full);
+      dbg("expanded", hit.name, "execCommand", ok, "in", el);
+      if (!ok && ctx2.kind === "field") {
         el.setRangeText(full, el.selectionStart, el.selectionEnd, "end");
         el.dispatchEvent(new Event("input", { bubbles: true }));
       }
@@ -172,7 +252,7 @@ document.addEventListener(
           const p = el.selectionStart - back;
           el.setSelectionRange(p, p);
         } else {
-          const s = window.getSelection();
+          const s = getSel(el);
           for (let i = 0; i < back; i++) s.modify("move", "backward", "character");
         }
       }

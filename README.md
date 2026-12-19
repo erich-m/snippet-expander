@@ -1,6 +1,5 @@
 # Snippet Expander
 
-Quick browser snippet tool for Google Chrome - written with the assistance of Claude
 Chrome extension (Manifest V3) that expands typed triggers such as `$date` into snippets. Snippets can use variables, include other snippets, and be chained together.
 
 ## Files
@@ -8,6 +7,7 @@ Chrome extension (Manifest V3) that expands typed triggers such as `$date` into 
 - `manifest.json` - extension definition and permissions (`storage` only)
 - `content.js` - runs in every page and frame, detects triggers and inserts text
 - `background.js` - seeds default snippets on install, opens the editor when the toolbar icon is clicked
+- `icons/` - toolbar and extension-page icons (16, 32, 48, 128 px PNG, plus `icon.svg` source)
 - `options.html` / `options.js` - snippet editor with import and export
 
 ## Install
@@ -73,6 +73,21 @@ Unknown variable names are left as typed.
 - Export downloads `snippets.json` (a flat `{ "name": "body" }` object).
 - Import merges a JSON file of that shape into the list. Press Save to apply.
 
+## Settings
+
+On the editor page, below the snippet list:
+
+- Debug logging: prints to the page's DevTools console (filter for `snippet-expander`) why a keystroke was ignored or expanded. Use this to diagnose a field that does not work.
+- Extra selectors: CSS selectors (one per line) for elements to treat as text entry, for example `div.ProseMirror`. Normally unnecessary, since textareas, text inputs, and contenteditable elements are detected automatically.
+
+Both apply after Save, without reloading tabs.
+
+## Shadow DOM and iframes
+
+- Fields inside shadow roots, including closed ones, are supported by resolving the focused element through `chrome.dom.openOrClosedShadowRoot`.
+- Fields inside `about:blank` and `srcdoc` iframes are covered by the manifest's `match_about_blank` and `match_origin_as_fallback`.
+- Rich text editors inside shadow roots rely on Chrome's non-standard `ShadowRoot.getSelection()`. This path is the least tested.
+
 ## Limitations
 
 - Triggers fire on typed characters only. Pasting does not expand, and Enter does not act as a delimiter.
@@ -89,7 +104,7 @@ Unknown variable names are left as typed.
 |---|---|
 | Nothing expands | Reload the tab. Confirm the snippet exists in the editor and was saved. Confirm the name has no spaces or symbols. |
 | Expands only after a space | Another snippet name starts with the same text. Rename one or accept the delimiter. |
-| Works in some sites, not others | The site likely uses a custom editor (see Limitations). |
+| Works in some sites, not others | Turn on Debug logging in Settings, reload the tab, type a trigger, and read the console output. If nothing is logged at all, the editor is not firing normal input events (see Limitations). |
 | Clipboard variable is empty | Allow the clipboard prompt for that site, or the page lacks focus. |
 | Extension errors | Open `chrome://extensions`, click Errors on the extension's card. For page-side errors, use DevTools console on the page. |
 
